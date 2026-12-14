@@ -36,6 +36,8 @@
     .utable th { position: sticky; top: 0; background: #18181b; color: #facc15; font-weight: 900; letter-spacing: .05em; z-index: 1; }
     .utable tr.urow:nth-child(even) td { background: rgba(255,255,255,.025); }
     .mini { height: 22px; padding: 0 9px; border-radius: 6px; font-size: 10px; font-weight: 900; letter-spacing: .03em; display: inline-flex; align-items: center; justify-content: center; }
+    .ball { height: 34px; width: 34px; border-radius: 999px; display: inline-grid; place-items: center; font-weight: 900; color: #fff; font-size: 15px; box-shadow: inset 0 -3px 6px rgba(0,0,0,.25), 0 2px 8px rgba(0,0,0,.4); flex-shrink: 0; }
+    .ball.big { height: 84px; width: 84px; font-size: 42px; }
     .adj-in { width: 62px; height: 22px; background: #18181b; border: 1px solid rgba(255,255,255,.15); border-radius: 6px; color: #fff; font-size: 11px; font-weight: 700; padding: 0 6px; outline: none; }
   </style>
 </head>
@@ -58,6 +60,7 @@
         <div><label class="block text-xs uppercase text-zinc-400 font-bold mb-2">Password</label><div class="relative"><i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"></i><input id="admPass" type="password" placeholder="Enter password" class="inp pl-11 pr-11" required /><button type="button" onclick="toggleAdmPass()" class="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500"><i id="admEye" class="fa-solid fa-eye"></i></button></div></div>
         <button id="admLoginBtn" type="submit" class="btn-main w-full py-4 shadow-glow active:scale-[0.98] transition">LOGIN</button>
       </form>
+      <div id="connBox" class="mt-4 hidden rounded-xl border border-white/10 bg-white/5 p-3 text-[11px] leading-relaxed text-zinc-300"><span id="connText"></span><button id="connRetry" type="button" onclick="location.reload()" class="hidden mt-2 w-full rounded-lg bg-white/10 border border-white/10 py-2 text-xs font-black text-yellow-300 active:scale-95 transition"><i class="fa-solid fa-rotate-right mr-1.5"></i>RETRY (reload)</button></div>
     </div>
   </section>
 
@@ -74,6 +77,7 @@
         <button class="tab-btn" data-tab="deposits" onclick="showTab('deposits')"><i class="fa-solid fa-wallet mr-1.5"></i>ADD FUNDS REQUEST <span id="badgeDep" class="hidden ml-1.5 px-1.5 rounded-full bg-red-500 text-white text-[9px]">0</span></button>
         <button class="tab-btn" data-tab="withdrawals" onclick="showTab('withdrawals')"><i class="fa-solid fa-money-bill-transfer mr-1.5"></i>WITHDRAW REQUEST <span id="badgeWit" class="hidden ml-1.5 px-1.5 rounded-full bg-red-500 text-white text-[9px]">0</span></button>
         <button class="tab-btn" data-tab="gifts" onclick="showTab('gifts')"><i class="fa-solid fa-gift mr-1.5"></i>GIFT CODE</button>
+        <button class="tab-btn" data-tab="results" onclick="showTab('results')"><i class="fa-solid fa-dice mr-1.5"></i>GAME RESULTS</button>
       </nav>
     </header>
 
@@ -120,6 +124,13 @@
         <h3 class="mt-7 mb-3 text-sm font-black tracking-widest text-yellow-300">HISTORY</h3>
         <div id="gcList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
       </section>
+      <!-- GAME RESULTS -->
+      <section id="tab-results" class="tab-pane hidden">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-lg font-black tracking-tight">GAME RESULTS <span class="text-yellow-300">- WINGO</span></h2></div>
+        <div class="card p-3 mb-4 text-[11px] text-amber-300 border-amber-400/30 leading-relaxed"><i class="fa-solid fa-circle-info mr-1.5"></i>Results of the next rounds are generated here and published when each round ends. <b>Keep this admin panel open</b> (any tab) - if it is closed, players' rounds settle on their own after 6 seconds. Results are secure random digits (0-9) and cannot be edited.</div>
+        <div id="resGames" class="flex gap-2 mb-4 overflow-x-auto thin-scroll pb-1"></div>
+        <div id="resBody" class="space-y-4"></div>
+      </section>
     </main>
   </div>
 
@@ -134,9 +145,8 @@
   </div>
   <div id="lightbox" class="fixed inset-0 z-[9600] hidden items-center justify-center bg-black/90 p-4" onclick="this.classList.add('hidden'); this.classList.remove('flex');"><img id="lightboxImg" class="max-h-full max-w-full rounded-xl" alt="Payment screenshot" /></div>
 
-  <script>window.fbReady = new Promise(function (resolve) { window.__fbResolve = resolve; });</script>
   <script type="module">
-    // Firebase (project xclub-8fd23) - Realtime Database
+    // Firebase (project xclub-8fd23) - Realtime Database. The loader is called by the page below; if it fails the real error is shown on the login screen.
     const firebaseConfig = {
       apiKey: "AIzaSyAsrZdwWlSSdPPqOGoYH5LbYWV_beZx3mQ",
       authDomain: "xclub-8fd23.firebaseapp.com",
@@ -146,12 +156,16 @@
       messagingSenderId: "1009001929251",
       appId: "1:1009001929251:web:aa9b412747ac9681356f96"
     };
-    try {
-      const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    window.__fbLoader = async function () {
       const [appMod, dbMod] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js')]);
-      const app = appMod.initializeApp(firebaseConfig);
-      window.__fbResolve({ db: dbMod.getDatabase(app), ref: dbMod.ref, get: dbMod.get, set: dbMod.set, update: dbMod.update, onValue: dbMod.onValue, runTransaction: dbMod.runTransaction });
-    } catch (err) { console.error('Firebase failed to load', err); window.__fbResolve(null); }
+      const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+      const api = {
+        db: dbMod.getDatabase(app), ref: dbMod.ref, get: dbMod.get, set: dbMod.set, update: dbMod.update, onValue: dbMod.onValue,
+        runTransaction: dbMod.runTransaction, query: dbMod.query, limitToLast: dbMod.limitToLast
+      };
+      return api;
+    };
   </script>
 
   <script>
@@ -209,48 +223,96 @@
     /* same hash the user app uses for passwords: SHA-256('xclub|' + phone + '|' + password) */
     const userHash = (phone, pass) => sha256('xclub|' + phone + '|' + pass);
 
-    /* ================= LOGIN (secret) ================= */
-    const ADMIN_HASH = 'ec5f64f4a289f9f1ec71eb6ef3f6e3bd84626f4ae231be4c3ad1f7283dd44040';   // SHA-256('xclub-admin|' + email + '|' + password) - the login is never written in plain text here
+    /* ================= LOGIN (email + password) =================
+       The email and password are not written here in plain text - only their SHA-256 fingerprint is. */
+    const ADMIN_HASH = 'ec5f64f4a289f9f1ec71eb6ef3f6e3bd84626f4ae231be4c3ad1f7283dd44040';
     let failCount = 0, lockUntil = 0;
     function toggleAdmPass() { const i = document.getElementById('admPass'), e = document.getElementById('admEye'); if(i.type === 'password') { i.type = 'text'; e.className = 'fa-solid fa-eye-slash'; } else { i.type = 'password'; e.className = 'fa-solid fa-eye'; } }
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const errText = e => String((e && (e.code || e.message)) || e || 'unknown error').slice(0, 160);
+
+    /* ---- connection to Firebase (shows what is happening and the real error if something fails) ---- */
+    function setConn(state, detail) {
+      const box = document.getElementById('connBox'), tx = document.getElementById('connText'), rt = document.getElementById('connRetry');
+      box.classList.remove('hidden'); rt.classList.add('hidden');
+      if(state === 'connecting') tx.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-yellow-300"></i>' + esc(detail || 'Connecting to server...');
+      else if(state === 'slow') { tx.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5 text-yellow-300"></i>' + esc(detail); rt.classList.remove('hidden'); }
+      else if(state === 'ok') { tx.innerHTML = '<i class="fa-solid fa-circle-check mr-1.5 text-lime-400"></i>Server connected'; }
+      else {
+        tx.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1.5 text-red-400"></i>' + esc(detail || 'Could not connect.') +
+          (location.protocol === 'file:' ? '<br><span class="text-amber-300">Tip: this page is opened as a local file. Firebase login needs a website link (https) - upload the file to your hosting and open it from there.</span>' : '');
+        rt.classList.remove('hidden');
+      }
+    }
+    let connecting = null;
+    function connectFirebase() {
+      if(DB) return Promise.resolve(DB);
+      if(connecting) return connecting;
+      connecting = (async () => {
+        setConn('connecting');
+        const slow = setTimeout(() => setConn('slow', 'Slow connection - still trying. If nothing happens, press RETRY.'), 12000);
+        try {
+          for(let i = 0; i < 100 && !window.__fbLoader; i++) await sleep(100);          // the module script starts after the page is parsed
+          if(!window.__fbLoader) throw new Error('The Firebase script did not start (browser too old or blocked).');
+          const m = await window.__fbLoader();
+          DB = m; setConn('ok'); return DB;
+        } catch(e) {
+          console.error('Firebase connect failed', e); DB = null; setConn('error', 'Could not connect: ' + errText(e)); throw e;
+        } finally { clearTimeout(slow); connecting = null; }
+      })();
+      return connecting;
+    }
     async function adminLogin(e) {
       e.preventDefault();
       if(Date.now() < lockUntil) return toast('Too many attempts. Try again in ' + Math.ceil((lockUntil - Date.now()) / 1000) + 's.', 'error');
       const email = document.getElementById('admEmail').value.trim().toLowerCase(), pass = document.getElementById('admPass').value;
-      const h = await sha256('xclub-admin|' + email + '|' + pass);
-      if(h !== ADMIN_HASH) {
-        failCount++; if(failCount >= 5) { lockUntil = Date.now() + 30000; failCount = 0; }
-        return toast('Invalid email or password.', 'error');
-      }
-      failCount = 0; sessionStorage.setItem('xclub_admin', ADMIN_HASH);
-      document.getElementById('admPass').value = '';
-      enterPanel();
+      const btn = document.getElementById('admLoginBtn'); btn.disabled = true; btn.classList.add('opacity-60');
+      try {
+        const h = await sha256('xclub-admin|' + email + '|' + pass);
+        if(h !== ADMIN_HASH) {
+          failCount++; if(failCount >= 5) { lockUntil = Date.now() + 30000; failCount = 0; }
+          return toast('Invalid email or password.', 'error');
+        }
+        failCount = 0;
+        if(!DB) { toast('Connecting to server...', 'warning'); await connectFirebase(); }
+        sessionStorage.setItem('xclub_admin', ADMIN_HASH);        // stays logged in while this tab is open
+        document.getElementById('admPass').value = '';
+        enterPanel();
+      } catch(err) { console.error(err); toast('Server not connected: ' + errText(err), 'error'); }
+      finally { btn.disabled = false; btn.classList.remove('opacity-60'); }
     }
-    function adminLogout() {
-      sessionStorage.removeItem('xclub_admin'); detach();
+    function adminLogout() { sessionStorage.removeItem('xclub_admin'); showLogin(); }
+    function showLogin() {
+      detach(); panelOpen = false;
       document.getElementById('panel').classList.add('hidden'); document.getElementById('login').classList.remove('hidden');
     }
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('splash').style.display = 'none';
-      if(sessionStorage.getItem('xclub_admin') === ADMIN_HASH) enterPanel(); else document.getElementById('login').classList.remove('hidden');
+      document.getElementById('login').classList.remove('hidden');      // the login card is shown at once; the connection happens in the background
+      connectFirebase().then(() => { if(sessionStorage.getItem('xclub_admin') === ADMIN_HASH) enterPanel(); }).catch(() => {});
     });
 
     /* ================= DATA (live) ================= */
-    let USERS = {}, DEPS = {}, WITS = {}, REFS = {}, GIFTS = {}; const loaded = {};
+    let USERS = {}, DEPS = {}, WITS = {}, REFS = {}, GIFTS = {}, STATS = {}, WNEXT = {}, WRES = {}; const loaded = {};
     const unsubs = [];
-    function detach() { while(unsubs.length) { try { unsubs.pop()(); } catch(e) {} } for(const k in loaded) delete loaded[k]; }
-    async function enterPanel() {
+    let engineTimer = null;
+    function detach() { clearInterval(engineTimer); engineTimer = null; while(unsubs.length) { try { unsubs.pop()(); } catch(e) {} } for(const k in loaded) delete loaded[k]; }
+    let panelOpen = false;
+    function enterPanel() {
+      if(panelOpen) return; panelOpen = true;
       document.getElementById('login').classList.add('hidden'); document.getElementById('panel').classList.remove('hidden');
       document.getElementById('dashCards').innerHTML = '<p class="text-zinc-400 text-sm">Loading data...</p>';
-      const m = await Promise.race([window.fbReady, new Promise(r => setTimeout(() => r(null), 12000))]);
-      if(!m) { toast('Server connect nahi ho paya. Internet check karke reload karein.', 'error'); return; }
-      DB = m; detach();
-      const watch = (path, key, setter) => unsubs.push(DB.onValue(R(path), snap => { setter(snap.val() || {}); loaded[key] = true; renderAll(); }, err => { console.error(err); toast('Database error: ' + (err && err.message ? err.message : 'permission denied'), 'error'); }));
+      detach();
+      const watch = (path, key, setter) => unsubs.push(DB.onValue(R(path), snap => { setter(snap.val() || {}); loaded[key] = true; renderAll(); }, err => { console.error(err); toast('Database error: ' + (err && err.message ? err.message : 'permission denied') + ' - check the database rules.', 'error'); }));
       watch('users', 'u', v => USERS = v);
       watch('deposits', 'd', v => DEPS = v);
       watch('withdrawals', 'w', v => WITS = v);
       watch('referrals', 'r', v => REFS = v);
       watch('giftCodes', 'g', v => GIFTS = v);
+      watch('stats', 's', v => STATS = v);
+      watch('wingoNext', 'n', v => WNEXT = v);
+      WINGO.forEach(g => unsubs.push(DB.onValue(DB.query(R('wingoResults/' + g.code), DB.limitToLast(100)), snap => { WRES[g.code] = snap.val() || {}; loaded['r' + g.code] = true; renderAll(); }, err => console.error(err))));
+      engineTimer = setInterval(() => { wingoTick(); if(activeTab === 'results') renderResults(); }, 1000);
     }
 
     let activeTab = 'dashboard', depFilter = 'Pending', witFilter = 'Pending';
@@ -262,13 +324,14 @@
       renderAll(); window.scrollTo(0, 0);
     }
     function renderAll() {
-      if(!(loaded.u && loaded.d && loaded.w && loaded.r && loaded.g)) return;
+      if(!(loaded.u && loaded.d && loaded.w && loaded.r && loaded.g && loaded.s)) return;
       renderBadges();
       if(activeTab === 'dashboard') renderDashboard();
       else if(activeTab === 'users') renderUsers();
       else if(activeTab === 'deposits') renderDeposits();
       else if(activeTab === 'withdrawals') renderWithdrawals();
       else if(activeTab === 'gifts') renderGifts();
+      else if(activeTab === 'results') renderResults();
     }
     const listOf = obj => Object.keys(obj).map(id => Object.assign({ id: id }, obj[id]));
     const referCount = phone => Object.keys(REFS[phone] || {}).length;
@@ -282,7 +345,9 @@
     function renderDashboard() {
       const users = listOf(USERS), deps = listOf(DEPS), wits = listOf(WITS);
       const cnt = (arr, s) => arr.filter(x => x.status === s).length;
-      const depOk = deps.filter(d => d.status === 'Success').reduce((s, d) => s + (Number(d.amount) || 0), 0);
+      const sd = STATS.deposits || {};                         // processed requests the admin has deleted are still counted
+      const depOk = deps.filter(d => d.status === 'Success').reduce((s, d) => s + (Number(d.amount) || 0), 0) + (Number(sd.amount) || 0);
+      const depSuccess = cnt(deps, 'Success') + (Number(sd.success) || 0), depFailed = cnt(deps, 'Failed') + (Number(sd.failed) || 0), depTotal = deps.length + (Number(sd.success) || 0) + (Number(sd.failed) || 0);
       const witOk = wits.filter(w => w.status === 'Success').reduce((s, w) => s + (Number(w.amount) || 0), 0);
       const totalRefer = users.reduce((s, u) => s + referCount(u.phone || u.id), 0);
       const totalGames = users.reduce((s, u) => s + (Number(u.gamesPlayed) || 0), 0);
@@ -291,7 +356,7 @@
       const card = (icon, title, big, body) => `<div class="card p-5"><div class="flex items-center gap-3 mb-3"><div class="h-10 w-10 rounded-xl bg-yellow-300/10 border border-yellow-300/20 grid place-items-center"><i class="fa-solid ${icon} text-yellow-300"></i></div><p class="text-[11px] font-black tracking-widest text-zinc-300">${title}</p></div><p class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-lime-400 mb-3">${big}</p><div class="space-y-1.5">${body}</div></div>`;
       document.getElementById('dashCards').innerHTML =
         card('fa-users', "TOTAL USER'S", users.length, statRow('Active', users.filter(u => !u.blocked).length, 'text-lime-400') + statRow('Blocked', users.filter(u => u.blocked).length, 'text-red-400')) +
-        card('fa-wallet', 'TOTAL ADD FUNDS REQUEST', deps.length, statRow('Success', cnt(deps, 'Success'), 'text-lime-400') + statRow('Failed', cnt(deps, 'Failed'), 'text-red-400') + statRow('Pending', cnt(deps, 'Pending'), 'text-amber-400') + statRow('Approved amount', money(depOk), 'text-yellow-300')) +
+        card('fa-wallet', 'TOTAL ADD FUNDS REQUEST', depTotal, statRow('Success', depSuccess, 'text-lime-400') + statRow('Failed', depFailed, 'text-red-400') + statRow('Pending', cnt(deps, 'Pending'), 'text-amber-400') + statRow('Approved amount', money(depOk), 'text-yellow-300')) +
         card('fa-money-bill-transfer', 'TOTAL WITHDRAW REQUEST', wits.length, statRow('Success', cnt(wits, 'Success'), 'text-lime-400') + statRow('Failed', cnt(wits, 'Failed'), 'text-red-400') + statRow('Pending', cnt(wits, 'Pending'), 'text-amber-400') + statRow('Paid amount', money(witOk), 'text-yellow-300')) +
         card('fa-user-plus', 'TOTAL REFER', totalRefer, `<p class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Refer count of every user</p><div class="max-h-48 overflow-y-auto thin-scroll pr-1">${perUser(u => referCount(u.phone || u.id))}</div>`) +
         card('fa-gamepad', 'TOTAL GAME PLAYED', totalGames, `<p class="text-[10px] uppercase tracking-wider text-zinc-500 font-bold">Games played by every user</p><div class="max-h-48 overflow-y-auto thin-scroll pr-1">${perUser(u => Number(u.gamesPlayed) || 0)}</div>`);
@@ -414,6 +479,7 @@
               ${d.status === 'Failed' && d.reason ? `<p class="text-[11px] text-red-300 break-words">Reason: ${esc(d.reason)}</p>` : ''}
             </div>
           </div>
+          ${d.status !== 'Pending' ? `<div class="mt-3"><button onclick="deleteDeposit('${esc(d.id)}')" class="w-full py-2.5 rounded-xl bg-white/5 border border-red-400/30 text-red-300 text-xs font-black tracking-wide active:scale-95 transition"><i class="fa-solid fa-trash mr-1.5"></i>DELETE</button></div>` : ''}
           ${d.status === 'Pending' ? `<div class="grid grid-cols-2 gap-2 mt-3"><button onclick="approveDeposit('${esc(d.id)}')" class="py-3 rounded-xl bg-lime-500/20 border border-lime-400/40 text-lime-300 text-xs font-black tracking-wide active:scale-95 transition"><i class="fa-solid fa-check mr-1"></i>APPROVE</button><button onclick="rejectDeposit('${esc(d.id)}')" class="py-3 rounded-xl bg-red-500/20 border border-red-400/40 text-red-300 text-xs font-black tracking-wide active:scale-95 transition"><i class="fa-solid fa-xmark mr-1"></i>REJECT</button></div>` : ''}
         </div>`).join('') : '<p class="text-zinc-500 text-sm">No requests here.</p>';
       list.forEach(d => loadDepositImage(d.id));
@@ -455,6 +521,21 @@
         } });
     }
 
+    function deleteDeposit(id) {
+      const d = DEPS[id]; if(!d) return;
+      if(d.status === 'Pending') return toast('Approve or reject the request first.', 'warning');
+      openModal({ title: 'Delete request', body: `Delete the ${d.status === 'Success' ? 'approved' : 'rejected'} request of ${d.name} (${money(d.amount)})? It disappears from this list. The user's own history stays and the dashboard totals are kept.`, submitText: 'DELETE', danger: true,
+        onSubmit: async () => {
+          await DB.runTransaction(R('stats/deposits'), cur => {
+            const st = cur || {};
+            if(d.status === 'Success') { st.success = (Number(st.success) || 0) + 1; st.amount = r2((Number(st.amount) || 0) + (Number(d.amount) || 0)); } else { st.failed = (Number(st.failed) || 0) + 1; }
+            return st;
+          });
+          await DB.update(ROOT(), { ['deposits/' + id]: null, ['depositImages/' + id]: null });   // the used UTR stays locked
+          delete IMG[id]; toast('Request deleted.');
+        } });
+    }
+
     /* ================= WITHDRAW REQUEST ================= */
     function renderWithdrawals() {
       const all = listOf(WITS).sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -466,13 +547,21 @@
           <p class="text-zinc-500 font-mono text-[10px]">${esc(w.uid)} • ${esc(w.time)}</p>
           <p class="text-zinc-400 font-bold">UPI ID</p><p class="font-mono font-black text-zinc-100 -mt-1.5 select-all break-all">${esc(w.upi)} <button class="text-yellow-300 ml-1" onclick="copyText('${esc(w.upi)}','UPI ID copied!')"><i class="fa-regular fa-copy"></i></button></p>
           <p class="text-zinc-400 font-bold">REQUEST AMOUNT</p><p class="text-xl font-black text-amber-400 -mt-1.5">${money(w.amount)}</p>
+          ${withdrawCheck(w)}
           ${w.status === 'Failed' ? '<p class="text-[11px] text-red-300">Rejected - amount refunded to the user.</p>' : ''}
           ${w.status === 'Pending' ? `<div class="grid grid-cols-2 gap-2 pt-1"><button onclick="approveWithdraw('${esc(w.id)}')" class="py-3 rounded-xl bg-lime-500/20 border border-lime-400/40 text-lime-300 text-xs font-black tracking-wide active:scale-95 transition"><i class="fa-solid fa-check mr-1"></i>APPROVE</button><button onclick="rejectWithdraw('${esc(w.id)}')" class="py-3 rounded-xl bg-red-500/20 border border-red-400/40 text-red-300 text-xs font-black tracking-wide active:scale-95 transition"><i class="fa-solid fa-xmark mr-1"></i>REJECT</button></div>` : ''}
         </div>`).join('') : '<p class="text-zinc-500 text-sm">No requests here.</p>';
     }
+    function withdrawCheck(w) {
+      const u = USERS[w.uid] || {}, dep = Number(u.depositedTotal) || 0, won = Number(u.wagerWon) || 0;
+      const ok = dep >= WITHDRAW_MIN_DEPOSIT && won >= WITHDRAW_WIN_TARGET;
+      return `<div class="rounded-xl bg-white/5 p-2 text-[11px] text-zinc-300 leading-relaxed">Approved deposits <b class="text-zinc-100">${money(dep)}</b> • Won <b class="text-zinc-100">${money(won)}</b> / ${money(WITHDRAW_WIN_TARGET)} • Wallet <b class="text-zinc-100">${money(u.balance)}</b></div>` +
+        (ok ? '' : `<p class="text-[11px] text-amber-300 font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Withdraw conditions not met (needs ${money(WITHDRAW_MIN_DEPOSIT)} deposit + ${money(WITHDRAW_WIN_TARGET)} won)</p>`);
+    }
     function approveWithdraw(id) {
       const w = WITS[id]; if(!w) return;
-      openModal({ title: 'Approve withdraw', body: `Mark ${money(w.amount)} to ${w.upi} (${w.name}) as paid?`, submitText: 'APPROVE', onSubmit: async () => {
+      const u = USERS[w.uid] || {}, noDep = (Number(u.depositedTotal) || 0) < WITHDRAW_MIN_DEPOSIT;
+      openModal({ title: 'Approve withdraw', body: `Mark ${money(w.amount)} to ${w.upi} (${w.name}) as paid?` + (noDep ? ' WARNING: this user has no approved deposit yet.' : ''), submitText: 'APPROVE', onSubmit: async () => {
         const st = await DB.runTransaction(R('withdrawals/' + id + '/status'), cur => cur === 'Pending' ? 'Success' : undefined);
         if(!st.committed) return toast('This request was already processed.', 'warning');
         await DB.update(ROOT(), { ['userTx/' + w.uid + '/' + id + '/status']: 'Success', ['withdrawals/' + id + '/processedAt']: Date.now() });
@@ -520,6 +609,67 @@
         </div>`;
       }).join('') : '<p class="text-zinc-500 text-sm">No gift codes created yet.</p>';
     }
+    /* ================= WINGO RESULT ENGINE + GAME RESULTS ================= */
+    const IST = 5.5 * 3600 * 1000;    // same clock the Wingo game uses
+    const WINGO = [
+      { name: 'WinGo 30sec', secs: 30, code: '1000' }, { name: 'WinGo 1 Min', secs: 60, code: '2001' },
+      { name: 'WinGo 3 Min', secs: 180, code: '2004' }, { name: 'WinGo 5 Min', secs: 300, code: '2006' }
+    ];
+    function istParts(now) { const d = new Date(now + IST); return { dateKey: '' + d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate()), secondsToday: d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds() }; }
+    function periodAt(dateKey, g, slot) { const serial = g.secs >= 60 ? (slot * g.secs) / 60 : slot; return dateKey + g.code + String(serial).padStart(4, '0'); }
+    function wRound(now, g) { const p = istParts(now), slot = Math.floor(p.secondsToday / g.secs); return { dateKey: p.dateKey, slot: slot, period: periodAt(p.dateKey, g, slot), secondsLeft: g.secs - 1 - (p.secondsToday % g.secs) }; }
+    function periodEnd(period, g) {
+      const dk = period.slice(0, 8), serial = parseInt(period.slice(-4), 10), slot = g.secs >= 60 ? (serial * 60) / g.secs : serial;
+      return Date.UTC(+dk.slice(0, 4), +dk.slice(4, 6) - 1, +dk.slice(6, 8)) - IST + (slot + 1) * g.secs * 1000;
+    }
+    function randomDigit() { const a = new Uint32Array(1); do { crypto.getRandomValues(a); } while(a[0] >= 4294967290); return a[0] % 10; }   // unbiased 0-9
+
+    let engineBusy = false;
+    async function wingoTick() {
+      if(engineBusy || !DB || !loaded.n || !WINGO.every(g => loaded['r' + g.code])) return;
+      engineBusy = true;
+      try {
+        const now = Date.now(), upd = {}; let n = 0;
+        WINGO.forEach(g => {
+          const next = WNEXT[g.code] || {}, res = WRES[g.code] || {};
+          Object.keys(next).forEach(p => {                           // publish the rounds that have just ended
+            const end = periodEnd(p, g);
+            if(now >= end) { if(now - end < 8000 && !res[p]) upd['wingoResults/' + g.code + '/' + p] = { n: next[p], ts: now }; upd['wingoNext/' + g.code + '/' + p] = null; n++; }
+          });
+          for(let i = 0; i < 10; i++) {                              // keep the running round + the next 9 generated
+            const p = wRound(now + i * g.secs * 1000, g).period;
+            if(next[p] === undefined && !res[p]) { upd['wingoNext/' + g.code + '/' + p] = randomDigit(); n++; }
+          }
+        });
+        if(n) await DB.update(ROOT(), upd);
+      } catch(e) { console.error(e); } finally { engineBusy = false; }
+    }
+
+    let resGame = '1000';
+    function setResGame(code) { resGame = code; renderResults(); }
+    const numColor = n => n === 0 ? 'linear-gradient(135deg,#ef4444 50%,#8b5cf6 50%)' : n === 5 ? 'linear-gradient(135deg,#22c55e 50%,#8b5cf6 50%)' : (n % 2 === 0 ? '#ef4444' : '#22c55e');
+    const numName = n => n === 0 ? 'Red + Violet' : n === 5 ? 'Green + Violet' : (n % 2 === 0 ? 'Red' : 'Green');
+    const ball = (n, big) => `<span class="ball ${big ? 'big' : ''}" style="background:${numColor(n)}">${n}</span>`;
+    const fmtClock = ms => { const d = new Date(ms); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); };
+    function renderResults() {
+      const box = document.getElementById('resBody'); if(!box || !loaded.n) return;
+      document.getElementById('resGames').innerHTML = WINGO.map(g => `<button class="pill ${resGame === g.code ? 'active' : ''}" onclick="setResGame('${g.code}')">${g.name}</button>`).join('');
+      const g = WINGO.find(x => x.code === resGame), now = Date.now(), cur = wRound(now, g), next = WNEXT[g.code] || {};
+      const up = []; for(let i = 0; i < 10; i++) { const p = wRound(now + i * g.secs * 1000, g).period; up.push({ period: p, n: next[p], at: periodEnd(p, g) }); }
+      const hero = up[0], left = Math.max(0, cur.secondsLeft);
+      const upRows = up.slice(1).map(u => `<div class="flex items-center justify-between py-2 border-b border-white/5 text-xs"><div><p class="font-mono font-black text-zinc-200">${esc(u.period)}</p><p class="text-[10px] text-zinc-500">reveals at ${fmtClock(u.at)}</p></div><div class="flex items-center gap-3">${u.n === undefined ? '<span class="text-zinc-600 text-[11px]">generating...</span>' : `<span class="text-right text-[10px] text-zinc-400">${numName(u.n)}<br>${u.n >= 5 ? 'Big' : 'Small'}</span>${ball(u.n)}`}</div></div>`).join('');
+      const hist = Object.keys(WRES[g.code] || {}).sort().reverse().slice(0, 60).map(p => { const r = WRES[g.code][p]; return `<div class="flex items-center justify-between py-2 border-b border-white/5 text-xs"><div><p class="font-mono font-black text-zinc-200">${esc(p)}</p><p class="text-[10px] text-zinc-500">${r.ts ? fmtDate(r.ts) : ''}</p></div><div class="flex items-center gap-3"><span class="text-right text-[10px] text-zinc-400">${numName(r.n)}<br>${r.n >= 5 ? 'Big' : 'Small'}</span>${ball(r.n)}</div></div>`; }).join('');
+      box.innerHTML = `
+        <div class="card p-5 text-center">
+          <p class="text-[11px] font-black tracking-widest text-yellow-300">NEW UPCOMING RESULT</p>
+          <p class="mt-1 text-[11px] text-zinc-400 font-mono">Period ${esc(hero.period)}</p>
+          <div class="my-4 flex items-center justify-center gap-5">${hero.n === undefined ? '<span class="text-zinc-500 text-sm">generating...</span>' : `${ball(hero.n, true)}<div class="text-left"><p class="text-lg font-black text-zinc-100">${numName(hero.n)}</p><p class="text-sm font-black ${hero.n >= 5 ? 'text-amber-300' : 'text-sky-300'}">${hero.n >= 5 ? 'Big' : 'Small'}</p></div>`}</div>
+          <p class="text-[11px] text-zinc-400">Reveals in <span class="font-mono font-black text-lime-400 text-base">${pad2(Math.floor(left / 60))}:${pad2(left % 60)}</span></p>
+        </div>
+        <div class="card p-5"><h3 class="text-xs font-black tracking-widest text-yellow-300 mb-1">UPCOMING RESULTS</h3><div>${upRows}</div></div>
+        <div class="card p-5"><h3 class="text-xs font-black tracking-widest text-yellow-300 mb-1">HISTORY <span class="text-zinc-500 font-bold">(${g.name})</span></h3><div>${hist || '<p class="text-zinc-500 text-xs py-3">No results published yet. Keep this panel open - results appear here after each round ends.</p>'}</div></div>`;
+    }
+
     function deleteGift(code) {
       openModal({ title: 'Delete gift code', body: `Delete ${code}? It cannot be claimed any more.`, submitText: 'DELETE', danger: true, onSubmit: async () => { await DB.set(R('giftCodes/' + code), null); toast('Gift code deleted.'); } });
     }
